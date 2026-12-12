@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amigo secreto</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e3b2e;--bg2:#0a2e23;--card:#fff;--ink:#fff;--soft:#b9d6c9;--red:#e2363f;--gold:#ffc94a;--cardink:#14201b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,.big{font-family:Fredoka,Nunito,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px);font-weight:700}
+h2{font-size:clamp(24px,4vw,32px);font-weight:600}
+main{max-width:880px;margin:0 auto;padding:28px 18px 60px}
+header{display:flex;gap:18px;align-items:center;margin-bottom:22px}
+header svg{flex:none;width:72px;height:72px}
+.sub{color:var(--soft);margin:6px 0 0;font-size:19px}
+.panel{background:var(--bg2);border-radius:22px;padding:22px}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:48px;padding:10px 18px}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.pri{background:var(--red);color:#fff;font-weight:700}
+.sec{background:#ffffff1f;color:var(--ink);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+textarea{width:100%;min-height:220px;font:16px/1.6 Nunito,sans-serif;border-radius:14px;border:0;padding:14px;background:var(--card);color:var(--cardink);margin-top:12px}
+.msg{color:var(--gold);font-weight:700;min-height:1.5em;margin:10px 0 0}
+.ok{color:#8fe3b0;font-weight:700;margin:10px 0 0}
+.muted{color:var(--soft);font-size:15px}
+.big2{font-size:19px}
+.reveal{text-align:center;padding:30px 10px}
+.env{width:min(340px,90%);margin:10px auto 20px;display:block}
+.target{font-size:clamp(40px,9vw,64px);color:var(--gold);margin:6px 0 8px;overflow-wrap:anywhere}
+.flap{transform-origin:50% 38%;transition:transform .9s ease}
+.open .flap{transform:scaleY(-1)}
+.card-in{opacity:0;transform:translateY(30px);transition:opacity .6s .6s,transform .6s .6s}
+.open .card-in{opacity:1;transform:none}
+.huge{font-size:24px;min-height:72px;width:min(100%,420px);margin-top:18px;font-family:Fredoka,sans-serif}
+.links{display:grid;gap:12px;margin-top:12px}
+.lk{background:#ffffff12;border-radius:14px;padding:12px}
+.lk input{width:100%;font:14px Nunito,sans-serif;border:0;border-radius:10px;padding:10px;margin-top:6px;background:#fff;color:#14201b}
+.pairs{margin:14px 0 0;padding-inline-start:1.4em;columns:2 220px;column-gap:24px}
+.pairs li{margin:4px 0;break-inside:avoid}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 72 72" aria-hidden="true"><rect x="8" y="28" width="56" height="38" rx="5" fill="#e2363f"/><rect x="4" y="18" width="64" height="14" rx="4" fill="#ff5a62"/><rect x="31" y="18" width="10" height="48" fill="#ffc94a"/><path d="M36 18c-6-12-20-12-18-3 1 5 12 4 18 3zm0 0c6-12 20-12 18-3-1 5-12 4-18 3z" fill="#ffc94a"/></svg>
+    <div>
+      <h1>Amigo secreto</h1>
+      <p class="sub" id="sub"></p>
+    </div>
+  </header>
+  <section id="view" class="panel"></section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY = 'amigo-secreto-2026';
+const STORE = 'amigo-secreto-sorteo';
+const base = () => location.href.split('#')[0];
+
+function pack(from, to){
+  const b = new TextEncoder().encode(from + '\u0001' + to);
+  return 's-' + [...b].map((x, i) => (x ^ KEY.charCodeAt(i % KEY.length)).toString(16).padStart(2, '0')).join('');
+}
+function unpack(h){
+  const hex = h.slice(2);
+  if(!/^[0-9a-f]+$/.test(hex) || hex.length % 2) return null;
+  try{
+    const b = new Uint8Array(hex.match(/../g).map((x, i) => parseInt(x, 16) ^ KEY.charCodeAt(i % KEY.length)));
+    const [f, t] = new TextDecoder('utf-8', { fatal: true }).decode(b).split('\u0001');
+    return f && t ? { f, t } : null;
+  }catch(e){ return null; }
+}
+// Una sola vuelta: cada uno regala al siguiente de una lista barajada, nadie se tiene a sí mismo
+function makeDraw(names){
+  const o = names.slice();
+  for(let i = o.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+  return names.map(n => [n, o[(o.indexOf(n) + 1) % o.length]]);
+}
+const load = () => { try{ return JSON.parse(localStorage.getItem(STORE)); }catch(e){ return null; } };
+const save = d => { try{ d ? localStorage.setItem(STORE, JSON.stringify(d)) : localStorage.removeItem(STORE); }catch(e){} };
+
+function showReveal(me, target){
+  $('view').innerHTML = `<div class="reveal" id="rv">
+    <svg class="env" viewBox="0 0 340 230" aria-hidden="true">
+      <rect x="20" y="70" width="300" height="150" rx="12" fill="#c92a33"/>
+      <g class="card-in"><rect x="50" y="20" width="240" height="120" rx="10" fill="#fff"/><path d="M150 70h40M140 90h60" stroke="#ffc94a" stroke-width="8" stroke-linecap="round"/></g>
+      <path d="M20 90l150 90 150-90v130H20z" fill="#e2363f"/>
+      <path class="flap" d="M20 82q0-12 12-12h276q12 0 12 12L170 160z" fill="#ff5a62"/>
+      <circle cx="170" cy="150" r="16" fill="#ffc94a"/>
+    </svg>
+    <div class="card-in"><p class="big2">${esc(me)}, tu amigo secreto es</p>
+    <p class="big target">${esc(target)}</p>
+    <p class="muted big2">No se lo cuentes a nadie. Puedes volver a abrir este mismo enlace cuando quieras.</p></div>
+  </div>`;
+  requestAnimationFrame(() => requestAnimationFrame(() => $('rv').classList.add('open')));
+}
+
+function participant(h){
+  const p = unpack(h);
+  if(!p){ $('sub').textContent = 'Este enlace no es válido.'; $('view').innerHTML = '<p class="big2">Pide a quien organiza que te mande tu enlace de nuevo.</p>'; return; }
+  $('sub').textContent = 'Hola, ' + p.f + '.';
+  $('view').innerHTML = '<div class="reveal"><h2>Tu amigo secreto te espera</h2><p class="muted big2">Toca el botón para ver a quién le regalas.</p><button class="pri huge" id="see">Ver mi amigo secreto</button></div>';
+  $('see').onclick = () => showReveal(p.f, p.t);
+}
+
+let showPairs = false;
+function organizer(){
+  const d = load();
+  if(!d){
+    $('sub').textContent = 'Página de quien organiza.';
+    $('view').innerHTML = `<h2>Crea el sorteo</h2>
+      <p class="muted">Escribe un participante por línea (mínimo 3). Luego tendrás un enlace personal para cada uno: al abrirlo solo toca un botón y ve a quién le regala. Nadie se tiene a sí mismo.</p>
+      <label for="names" class="muted">Participantes</label>
+      <textarea id="names" placeholder="Ana&#10;Benjamín&#10;Carla&#10;Diego"></textarea>
+      <div class="row"><button class="pri" id="go">Crear sorteo</button></div><p class="msg" id="msg"></p>`;
+    $('go').onclick = () => {
+      const raw = $('names').value.split('\n').map(s => s.trim()).filter(Boolean);
+      const names = [...new Set(raw)];
+      if(names.length < 3){ $('msg').textContent = 'Necesitas al menos 3 participantes distintos.'; return; }
+      if(names.length !== raw.length){ $('msg').textContent = 'Hay nombres repetidos; usa nombres distintos (por ejemplo, con inicial del apellido).'; return; }
+      save({ pairs: makeDraw(names) }); organizer();
+    };
+    return;
+  }
+  const P = d.pairs;
+  const ok = P.every(([a, b]) => a !== b) && new Set(P.map(p => p[1])).size === P.length;
+  $('sub').textContent = 'Sorteo listo. Manda a cada persona su enlace.';
+  $('view').innerHTML = `<h2>Enlaces personales</h2>
+    <p class="muted">Manda a cada persona <b>solo su propio enlace</b>, por WhatsApp por ejemplo. No lo mandes a un grupo. Esta lista queda guardada en este navegador; los enlaces funcionan aunque la borres.</p>
+    <div class="links">${P.map(([a, b], i) => `<div class="lk"><b>${esc(a)}</b><input readonly id="li${i}" value="${esc(base() + '#' + pack(a, b))}"><div class="row" style="margin-top:6px"><button class="pri" data-c="${i}" data-m="1" data-l="Copiar mensaje">Copiar mensaje</button><button class="sec" data-c="${i}" data-m="0" data-l="Copiar enlace">Copiar enlace</button></div></div>`).join('')}</div>
+    <div class="row"><button class="sec" id="sp">${showPairs ? 'Ocultar parejas' : 'Ver parejas (solo tú)'}</button></div>
+    ${showPairs ? `<ol class="pairs">${P.map(([a, b]) => `<li><b>${esc(a)}</b> le regala a <b>${esc(b)}</b></li>`).join('')}</ol><p class="${ok ? 'ok' : 'msg'}">${ok ? 'Todo en orden: cada persona da un regalo, recibe uno y nadie se tiene a sí misma.' : 'Hay un problema. Haz un sorteo nuevo.'}</p>` : ''}
+    <div class="row"><button class="sec" id="rs">Hacer un sorteo nuevo</button></div><p class="msg" id="rm"></p>`;
+  $('sp').onclick = () => { showPairs = !showPairs; organizer(); };
+  let armed = false;
+  $('rs').onclick = () => {
+    if(!armed){ armed = true; $('rs').textContent = 'Sí, borrar y empezar de nuevo'; $('rm').textContent = 'Los enlaces que ya mandaste seguirán mostrando las parejas antiguas.'; return; }
+    save(null); showPairs = false; organizer();
+  };
+  document.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.c, inp = $('li' + i), url = inp.value;
+    const txt = b.dataset.m === '1' ? `Hola ${P[i][0]}! Abre este enlace y toca el botón para ver a quién le regalas en el amigo secreto: ${url}` : url;
+    try{ await navigator.clipboard.writeText(txt); b.textContent = 'Copiado'; }
+    catch(e){ inp.focus(); inp.select(); b.textContent = 'Selecciona y copia'; }
+    setTimeout(() => { b.textContent = b.dataset.l; }, 2000);
+  });
+}
+
+function route(){
+  const h = location.hash.slice(1);
+  h.startsWith('s-') ? participant(h) : organizer();
+}
+window.addEventListener('hashchange', route);
+route();
+}
+</script>
+</body>
+</html>
