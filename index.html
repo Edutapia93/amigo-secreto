@@ -40,6 +40,10 @@ textarea{width:100%;min-height:220px;font:16px/1.6 Nunito,sans-serif;border-radi
 .links{display:grid;gap:12px;margin-top:12px}
 .lk{background:#ffffff12;border-radius:14px;padding:12px}
 .lk input{width:100%;font:14px Nunito,sans-serif;border:0;border-radius:10px;padding:10px;margin-top:6px;background:#fff;color:#14201b}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px;margin-top:16px}
+.name{background:var(--card);color:var(--cardink);font-family:Fredoka,sans-serif;font-weight:600;font-size:22px;text-align:start;display:flex;align-items:center;gap:12px;padding:16px 18px;min-height:64px}
+.name::before{content:"";flex:none;width:16px;height:16px;border-radius:50%;background:var(--red)}
+.sec.huge{margin-top:12px}
 .pairs{margin:14px 0 0;padding-inline-start:1.4em;columns:2 220px;column-gap:24px}
 .pairs li{margin:4px 0;break-inside:avoid}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -78,6 +82,41 @@ function unpack(h){
     return f && t ? { f, t } : null;
   }catch(e){ return null; }
 }
+const xor = b => b.map((x, i) => x ^ KEY.charCodeAt(i % KEY.length));
+function packGroup(pairs){
+  const b = xor([...new TextEncoder().encode(JSON.stringify(pairs))]);
+  return 'g-' + btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unpackGroup(h){
+  try{
+    const bin = atob(h.slice(2).replace(/-/g, '+').replace(/_/g, '/'));
+    const b = new Uint8Array(xor([...bin].map(c => c.charCodeAt(0))));
+    const P = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(b));
+    return Array.isArray(P) && P.length > 2 && P.every(p => Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'string') ? P : null;
+  }catch(e){ return null; }
+}
+const lsGet = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+const lsSet = (k, v) => { try{ localStorage.setItem(k, v); }catch(e){} };
+
+function group(h){
+  const P = unpackGroup(h);
+  if(!P){ $('sub').textContent = 'Este enlace no es válido.'; $('view').innerHTML = '<p class="big2">Pide a quien organiza que te mande el enlace de nuevo.</p>'; return; }
+  const lockKey = 'as-elegido-' + h.slice(2, 40);
+  const chosen = lsGet(lockKey);
+  const mine = chosen != null && P.find(p => p[0] === chosen);
+  if(mine){ $('sub').textContent = 'Ya elegiste tu nombre en este teléfono.'; showReveal(mine[0], mine[1]); return; }
+  $('sub').textContent = 'Toca tu nombre para ver a quién le regalas.';
+  $('view').innerHTML = '<h2>¿Quién eres?</h2><p class="muted big2">Elige solo tu propio nombre. Una vez elegido no se puede cambiar.</p><div class="grid">' +
+    P.map((p, i) => `<button class="name" data-i="${i}">${esc(p[0])}</button>`).join('') + '</div>';
+  document.querySelectorAll('.name').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i;
+    $('view').innerHTML = `<div class="reveal"><h2>¿Eres ${esc(P[i][0])}?</h2><p class="muted big2">Si no eres tú, vuelve atrás.</p>
+      <button class="pri huge" id="yes">Sí, soy ${esc(P[i][0])}</button><br><button class="sec huge" id="no">No, volver a la lista</button></div>`;
+    $('yes').onclick = () => { lsSet(lockKey, P[i][0]); $('sub').textContent = 'Este es tu resultado.'; showReveal(P[i][0], P[i][1]); };
+    $('no').onclick = () => group(h);
+  });
+}
+
 // Una sola vuelta: cada uno regala al siguiente de una lista barajada, nadie se tiene a sí mismo
 function makeDraw(names){
   const o = names.slice();
@@ -132,10 +171,16 @@ function organizer(){
   }
   const P = d.pairs;
   const ok = P.every(([a, b]) => a !== b) && new Set(P.map(p => p[1])).size === P.length;
-  $('sub').textContent = 'Sorteo listo. Manda a cada persona su enlace.';
-  $('view').innerHTML = `<h2>Enlaces personales</h2>
+  $('sub').textContent = 'Sorteo listo. Manda el enlace al grupo.';
+  const gUrl = base() + '#' + packGroup(P);
+  $('view').innerHTML = `<h2>Enlace para el grupo</h2>
+    <p class="muted">Un solo enlace para todos: manda este mensaje al grupo de WhatsApp. Cada persona toca su nombre, confirma y ve su amigo secreto. Ese teléfono queda recordando su elección y no deja elegir otro nombre.</p>
+    <div class="lk"><input readonly id="lg" value="${esc(gUrl)}"><div class="row" style="margin-top:6px"><button class="pri" id="cg" data-l="Copiar mensaje para el grupo">Copiar mensaje para el grupo</button><button class="sec" id="cl" data-l="Copiar enlace">Copiar enlace</button></div></div>
+    <details style="margin-top:22px"><summary class="big2" style="cursor:pointer;min-height:44px">Enlaces personales (opcional, más seguro)</summary>
+    <p class="muted">Si prefieres que nadie pueda tocar un nombre ajeno, manda a cada persona solo su propio enlace.</p>
     <p class="muted">Manda a cada persona <b>solo su propio enlace</b>, por WhatsApp por ejemplo. No lo mandes a un grupo. Esta lista queda guardada en este navegador; los enlaces funcionan aunque la borres.</p>
     <div class="links">${P.map(([a, b], i) => `<div class="lk"><b>${esc(a)}</b><input readonly id="li${i}" value="${esc(base() + '#' + pack(a, b))}"><div class="row" style="margin-top:6px"><button class="pri" data-c="${i}" data-m="1" data-l="Copiar mensaje">Copiar mensaje</button><button class="sec" data-c="${i}" data-m="0" data-l="Copiar enlace">Copiar enlace</button></div></div>`).join('')}</div>
+    </details>
     <div class="row"><button class="sec" id="sp">${showPairs ? 'Ocultar parejas' : 'Ver parejas (solo tú)'}</button></div>
     ${showPairs ? `<ol class="pairs">${P.map(([a, b]) => `<li><b>${esc(a)}</b> le regala a <b>${esc(b)}</b></li>`).join('')}</ol><p class="${ok ? 'ok' : 'msg'}">${ok ? 'Todo en orden: cada persona da un regalo, recibe uno y nadie se tiene a sí misma.' : 'Hay un problema. Haz un sorteo nuevo.'}</p>` : ''}
     <div class="row"><button class="sec" id="rs">Hacer un sorteo nuevo</button></div><p class="msg" id="rm"></p>`;
@@ -145,6 +190,13 @@ function organizer(){
     if(!armed){ armed = true; $('rs').textContent = 'Sí, borrar y empezar de nuevo'; $('rm').textContent = 'Los enlaces que ya mandaste seguirán mostrando las parejas antiguas.'; return; }
     save(null); showPairs = false; organizer();
   };
+  const copy = async (txt, b, inp) => {
+    try{ await navigator.clipboard.writeText(txt); b.textContent = 'Copiado'; }
+    catch(e){ inp.focus(); inp.select(); b.textContent = 'Selecciona y copia'; }
+    setTimeout(() => { b.textContent = b.dataset.l; }, 2000);
+  };
+  $('cg').onclick = () => copy(`¡Amigo secreto! Abre este enlace, toca TU nombre y verás a quién le regalas. Elige solo el tuyo: ${gUrl}`, $('cg'), $('lg'));
+  $('cl').onclick = () => copy(gUrl, $('cl'), $('lg'));
   document.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.c, inp = $('li' + i), url = inp.value;
     const txt = b.dataset.m === '1' ? `Hola ${P[i][0]}! Abre este enlace y toca el botón para ver a quién le regalas en el amigo secreto: ${url}` : url;
@@ -156,7 +208,7 @@ function organizer(){
 
 function route(){
   const h = location.hash.slice(1);
-  h.startsWith('s-') ? participant(h) : organizer();
+  h.startsWith('g-') ? group(h) : h.startsWith('s-') ? participant(h) : organizer();
 }
 window.addEventListener('hashchange', route);
 route();
